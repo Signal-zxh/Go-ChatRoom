@@ -14,6 +14,7 @@ var mu sync.Mutex
 
 type Client struct {
 	msgChan chan string
+	name    string
 }
 
 func main() {
@@ -57,13 +58,13 @@ func broadcast(msg string) {
 
 func handleConnection(conn net.Conn) {
 	defer conn.Close()
-	name := "匿名用户"
+
 	mu.Lock()
 	clients[conn] = &Client{
 		msgChan: make(chan string, 10),
 	}
 	mu.Unlock()
-
+	// 写协程
 	go func() {
 		for msg := range clients[conn].msgChan {
 			conn.Write([]byte(msg + "\n"))
@@ -71,6 +72,19 @@ func handleConnection(conn net.Conn) {
 	}()
 
 	reader := bufio.NewReader(conn)
+
+	conn.Write([]byte("欢迎来到聊天室！请输入你的昵称："))
+	msg, err := reader.ReadString('\n')
+	if err != nil {
+		return
+	}
+	name := strings.TrimSpace(msg)
+
+	mu.Lock()
+	clients[conn].name = name
+	mu.Unlock()
+	broadcast("[" + name + "] 加入了聊天室...\n")
+
 	for {
 		conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
 		msg, err := reader.ReadString('\n')
@@ -82,22 +96,17 @@ func handleConnection(conn net.Conn) {
 			mu.Lock()
 			delete(clients, conn)
 			mu.Unlock()
-			broadcast("一位用户离开了聊天室...\n")
+			broadcast("[" + name + "] 离开了聊天室...\n")
 			return
 		}
-		fmt.Println("收到：", msg)
-		if name == "匿名用户" {
-			name = strings.TrimSpace(msg)
-			fmt.Printf("用户 %s 上线了！\n", name)
-			continue
-		}
-		if msg == "exit\n" {
+		if strings.TrimSpace(msg) == "exit" {
 			mu.Lock()
 			delete(clients, conn)
 			mu.Unlock()
-			broadcast("一位用户离开了聊天室...\n")
+			broadcast("[" + name + "] 离开了聊天室...\n")
 			return
 		}
+		fmt.Println("收到：", "["+name+"]: "+strings.TrimSpace(msg))
 		broadcast("[" + name + "]: " + strings.TrimSpace(msg))
 	}
 }
