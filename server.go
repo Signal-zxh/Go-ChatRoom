@@ -8,8 +8,12 @@ import (
 	"time"
 )
 
-var clients = make(map[net.Conn]bool)
+var clients = make(map[net.Conn]*Client)
 var mu sync.Mutex
+
+type Client struct {
+	msgChan chan string
+}
 
 func main() {
 	listener, err := net.Listen("tcp", ":8080")
@@ -34,11 +38,12 @@ func main() {
 func broadcast(msg string) {
 	mu.Lock()
 	toRemove := make([]net.Conn, 0)
-	for client := range clients {
-		_, err := client.Write([]byte(msg))
-		if err != nil {
-			fmt.Println("写入错误，移除客户端：", err)
-			toRemove = append(toRemove, client)
+	for conn, client := range clients {
+		select {
+		case client.msgChan <- msg:
+		default:
+			fmt.Println("客户端信箱已满或阻塞，准备移除")
+			toRemove = append(toRemove, conn)
 		}
 	}
 
@@ -53,8 +58,16 @@ func handleConnection(conn net.Conn) {
 	defer conn.Close()
 
 	mu.Lock()
-	clients[conn] = true
+	clients[conn] = &Client{
+		msgChan: make(chan string, 10),
+	}
 	mu.Unlock()
+
+	go func() {
+		for msg := range clients[conn].msgChan {
+			conn.Write([]byte(msg + "\n"))
+		}
+	}()
 
 	broadcast("一位新用户加入了聊天室！\n")
 
