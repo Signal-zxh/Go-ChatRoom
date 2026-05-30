@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -56,7 +57,7 @@ func broadcast(msg string) {
 
 func handleConnection(conn net.Conn) {
 	defer conn.Close()
-
+	name := "匿名用户"
 	mu.Lock()
 	clients[conn] = &Client{
 		msgChan: make(chan string, 10),
@@ -68,8 +69,6 @@ func handleConnection(conn net.Conn) {
 			conn.Write([]byte(msg + "\n"))
 		}
 	}()
-
-	broadcast("一位新用户加入了聊天室！\n")
 
 	reader := bufio.NewReader(conn)
 	for {
@@ -87,6 +86,11 @@ func handleConnection(conn net.Conn) {
 			return
 		}
 		fmt.Println("收到：", msg)
+		if name == "匿名用户" {
+			name = strings.TrimSpace(msg)
+			fmt.Printf("用户 %s 上线了！\n", name)
+			continue
+		}
 		if msg == "exit\n" {
 			mu.Lock()
 			delete(clients, conn)
@@ -94,6 +98,6 @@ func handleConnection(conn net.Conn) {
 			broadcast("一位用户离开了聊天室...\n")
 			return
 		}
-		broadcast(msg)
+		broadcast("[" + name + "]: " + strings.TrimSpace(msg))
 	}
 }
