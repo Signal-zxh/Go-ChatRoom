@@ -79,14 +79,16 @@ func handleConnection(conn net.Conn) {
 	}
 	mu.Unlock()
 	broadcast("[" + name + "] 加入了聊天室...\n")
-
+	// 跟踪客户端是否已经离开聊天室
+	joined := true
 	defer func() {
-		mu.Lock()
-		delete(clients, conn)
-		mu.Unlock()
-		if name != "" {
+		if joined {
+			mu.Lock()
+			delete(clients, conn)
+			mu.Unlock()
 			broadcast("[" + name + "] 离开了聊天室...\n")
 		}
+		close(msgChan)
 	}()
 
 	//循环读取客户端发送的消息
